@@ -7,36 +7,16 @@
 
 > 以《崩坏：星穹铁道》角色**风堇（Hyacine · 晨昏之眼）**与小伊卡（Little Ica）为视觉灵感打造的 **ZCode 桌面端 + Codex CLI + Windows Terminal 全栈沉浸式主题套件**。融合晨曦樱粉（`#F4A7B9`）、天空薄荷青（`#7BDCB5`）、暮光金（`#F6D365`）与深邃夜空底色，兼顾长时间编码的低眩光高对比度与二次元呼吸感动效。
 
-## 组件清单与目录结构
+## 组件与使用
 
-```text
-zcode-hyacine-theme/
-├── zcode/                    # ZCode 桌面端 CDP 注入主题（毛玻璃侧栏、流光边框、风堇配色与壁纸轮播）
-│   ├── inject.js             # Electron / CDP 自动注入脚本
-│   └── hyacine.css           # 核心视觉样式表与 CSS 变量定义
-├── codex/                    # Codex CLI 语法高亮与终端配色方案
-│   ├── hyacine-dusklight.tmTheme
-│   └── windows-terminal.json # Windows Terminal 配色 Profile
-├── icon/
-│   └── hyacine.ico           # 高清多尺寸桌面快捷方式图标
-└── wallpapers/               # 精选风堇与小伊卡高清壁纸集
-```
+- **ZCode**：`zcode/hyacine-theme.mjs` 内含样式和监听脚本，没有单独的 CSS 文件。脚本轮询本机的 `127.0.0.1:9222`；仅在已启用该调试端口的本地 ZCode 环境中运行 `node zcode/hyacine-theme.mjs`。
+- **Codex CLI**：将 `codex/Hyacine Dusklight.tmTheme` 复制到 Codex 主题目录，保留文件名中的空格和大小写。
+- **Windows Terminal**：配色和配置示例在 `codex/add-terminal-profile.js` 中。脚本会改写设置，且带有作者本机的绝对路径。请先备份自己的设置，再手动合并所需内容，并将背景图路径改为本地的 `wallpapers/hyacine-static.jpg`。
+- **快捷方式图标**：`icon/hyacine.ico`。
 
-## 快速安装
+## 离线检查
 
-### 1. ZCode 桌面端主题注入
-
-1. 启动 ZCode 时附加远程调试端口（或在快捷方式目标末尾追加 `--remote-debugging-port=9229`）。
-2. 运行注入脚本：
-   ```bash
-   node zcode/inject.js
-   ```
-3. 也可以在 ZCode 开发者工具控制台中直接粘贴加载 `zcode/hyacine.css`，并可将桌面快捷方式图标替换为 `icon/hyacine.ico`。
-
-### 2. Codex CLI 与 Windows Terminal 配色
-
-- 将 `codex/hyacine-dusklight.tmTheme` 放入 Codex 主题目录并在配置中指定 `theme = "hyacine-dusklight"`。
-- 将 `codex/windows-terminal.json` 中的 `schemes` 片段合入 Windows Terminal 的 `settings.json`。
+在仓库根目录运行 `node scripts/verify-theme.mjs`，检查资源文件、打包清单和两份说明中的路径。此命令不会启动客户端、连接调试端口或修改终端设置。
 
 ## 许可证
 
