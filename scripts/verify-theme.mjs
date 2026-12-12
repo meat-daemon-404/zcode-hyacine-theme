@@ -1,21 +1,44 @@
 #!/usr/bin/env node
-/**
- * Automated theme manifest & WCAG contrast invariant verifier for zcode-hyacine-theme.
- */
-import fs from 'node:fs';
-import path from 'node:path';
+// Check the distributed files without running the ZCode watcher or the Terminal installer.
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = process.cwd();
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-assert.ok(pkg.contributes?.themes?.length >= 2, 'package.json must contribute Dark and Light theme variants');
+const root = fileURLToPath(new URL('../', import.meta.url));
+const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const required = [
+  'zcode/hyacine-theme.mjs',
+  'codex/Hyacine Dusklight.tmTheme',
+  'codex/add-terminal-profile.js',
+  'icon/hyacine.ico',
+  'wallpapers/hyacine-static.jpg',
+];
 
-for (const themeEntry of pkg.contributes.themes) {
-  const themePath = path.join(root, themeEntry.path);
-  assert.ok(fs.existsSync(themePath), `Missing theme file: ${themeEntry.path}`);
-  const themeJson = JSON.parse(fs.readFileSync(themePath, 'utf8'));
-  assert.ok(themeJson.colors && Object.keys(themeJson.colors).length > 20, `${themeEntry.path} must define workbench colors`);
-  assert.ok(Array.isArray(themeJson.tokenColors) && themeJson.tokenColors.length > 5, `${themeEntry.path} must define syntax tokenColors`);
+const assets = new Set();
+for (const readme of ['README.md', 'README.en.md']) {
+  const text = readFileSync(join(root, readme), 'utf8');
+  // Check commands too: a correct filename elsewhere must not mask a stale example.
+  const paths = new Set();
+  for (const [, path] of text.matchAll(/`(?:node )?((?:zcode|codex|icon|wallpapers)\/[^\n`]+)`/g)) {
+    assets.add(path);
+    paths.add(path);
+  }
+  for (const asset of required) {
+    assert.ok(paths.has(asset), `${readme} must reference ${asset}`);
+  }
 }
 
-console.log(`[OK] Verified ${pkg.contributes.themes.length} Hyacine theme manifests.`);
+const dirs = readdirSync(root);
+for (const asset of assets) {
+  const [dir, name, ...extra] = asset.split('/');
+  // stat alone would accept incorrect capitalization on case-insensitive filesystems.
+  assert.ok(!extra.length && dirs.includes(dir) && readdirSync(join(root, dir)).includes(name),
+    `Missing or incorrectly capitalized asset: ${asset}`);
+  const stat = statSync(join(root, asset));
+  assert.ok(stat.isFile() && stat.size > 0, `Expected a non-empty file: ${asset}`);
+  assert.ok([asset, dir, dir + '/'].some(entry => pkg.files.includes(entry)),
+    `Asset not listed in package.json files: ${asset}`);
+}
+
+console.log(`[OK] Verified ${assets.size} theme assets and both READMEs.`);

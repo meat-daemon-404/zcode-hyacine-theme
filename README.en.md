@@ -7,26 +7,16 @@
 
 > A cohesive developer theme suite inspired by **Hyacine (Eye of Twilight)** & Little Ica from *Honkai: Star Rail*, designed for **ZCode Desktop**, **Codex CLI**, and **Windows Terminal**. Combines blossom pink (`#F4A7B9`), celadon mint (`#7BDCB5`), twilight gold (`#F6D365`), and deep night slate for high-contrast, low-fatigue coding sessions.
 
-## Repository Structure
+## Components and usage
 
-```text
-zcode-hyacine-theme/
-├── zcode/                    # ZCode Desktop CDP theme injector & glassmorphism stylesheet
-│   ├── inject.js             # Automated Chrome DevTools Protocol (CDP) injector
-│   └── hyacine.css           # Core theme variables, animations & backdrop styling
-├── codex/                    # Codex CLI & terminal color profiles
-│   ├── hyacine-dusklight.tmTheme
-│   └── windows-terminal.json # Windows Terminal color scheme
-├── icon/
-│   └── hyacine.ico           # Multi-resolution Windows shortcut icon
-└── wallpapers/               # Curated HD wallpapers for ZCode & terminal backdrops
-```
+- **ZCode**: `zcode/hyacine-theme.mjs` contains both the stylesheet and the watcher. Run `node zcode/hyacine-theme.mjs` only with a local ZCode instance already configured for debugging at `127.0.0.1:9222`.
+- **Codex CLI**: Copy `codex/Hyacine Dusklight.tmTheme` to your Codex themes directory, preserving the spaces and capitalization.
+- **Windows Terminal**: `codex/add-terminal-profile.js` contains the scheme and profile. It rewrites settings and uses absolute paths specific to the author's machine. Back up your settings, merge the desired entries manually and point the background image to your local `wallpapers/hyacine-static.jpg`.
+- **Shortcut icon**: `icon/hyacine.ico`.
 
-## Quick Start
+## Offline verification
 
-1. **ZCode Desktop**: Launch ZCode with `--remote-debugging-port=9229` and run `node zcode/inject.js` to apply the theme and wallpaper overlay.
-2. **Codex CLI**: Copy `codex/hyacine-dusklight.tmTheme` into your Codex theme directory and set `theme = "hyacine-dusklight"`.
-3. **Windows Terminal**: Merge the color scheme from `codex/windows-terminal.json` into your Windows Terminal `settings.json`.
+Run `node scripts/verify-theme.mjs` from the repository root to check the assets, package file list and paths in both READMEs. This does not start a client, connect to a debugging port or change terminal settings.
 
 ## License
 
