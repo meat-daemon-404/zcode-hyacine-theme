@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { constants, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+const source = readFileSync(new URL('../codex/add-terminal-profile.js', import.meta.url), 'utf8');
+const original = '{ "profiles": { "list": [ { "name": "Keep" } ] } }\r\n';
+
+// Only the script itself is read from disk. All settings operations use this in-memory map.
+function fixture(initial = original, existing = {}) {
+  const files = new Map([['', initial], ...Object.entries(existing)]);
+  const log = [], writes = [];
+  const key = file => file.slice(file.lastIndexOf('settings.json') + 'settings.json'.length);
+  const fs = {
+    constants,
+    readFileSync: file => Buffer.from(files.get(key(file))),
+    copyFileSync(from, to, flags) {
+      writes.push(key(to));
+      if (files.has(key(to)) && flags === constants.COPYFILE_EXCL) {
+        throw Object.assign(new Error('exists'), { code: 'EEXIST' });
+      }
+      files.set(key(to), files.get(key(from)));
+    },
+    writeFileSync(file, data) {
+      writes.push(key(file));
+      files.set(key(file), data);
+    },
+  };
+  const run = () => runInNewContext(source, {
+    require(name) { assert.equal(name, 'fs'); return fs; },
+    TextDecoder, console: { log: line => log.push(line) },
+  });
+  return { files, log, writes, fs, run };
+}
+
+test('first edit saves the exact input; a repeat performs no writes', () => {
+  const { files, writes, run } = fixture();
+  run();
+  assert.equal(files.get('.bak'), original);
+  const updated = files.get('');
+  const { schemes, profiles } = JSON.parse(updated);
+  assert.deepEqual(schemes.map(x => x.name), ['Hyacine Dusklight']);
+  assert.deepEqual(profiles.list.map(x => x.name), ['Keep', '风堇 Hyacine']);
+  writes.length = 0;
+  run();
+  assert.deepEqual(writes, []);
+  assert.equal(files.get(''), updated);
+  assert.equal(files.get('.bak'), original);
+});
+
+test('invalid JSON and unexpected structures never replace a working backup', () => {
+  for (const input of ['{', '[]', '{"profiles":[]}', '{"schemes":[null]}', '{"profiles":{"list":{}}}']) {
+    const { files, writes, run } = fixture(input, { '.bak': 'older' });
+    assert.throws(run);
+    assert.deepEqual(writes, []);
+    assert.equal(files.get('.bak'), 'older');
+    assert.equal(files.get(''), input);
+  }
+});
+
+test('an interrupted write retains earlier backups and identifies a full recovery copy', () => {
+  const { files, log, fs, run } = fixture(original, { '.bak': 'one', '.bak.1': 'two' });
+  fs.writeFileSync = () => { files.set('', '{'); throw new Error('full'); };
+  assert.throws(run, /full/);
+  assert.equal(files.get('.bak'), 'one');
+  assert.equal(files.get('.bak.1'), 'two');
+  assert.equal(files.get('.bak.2'), original);
+  assert.match(log[0], /settings\.json\.bak\.2$/);
+});
+
+test('a failed backup or concurrent edit stops the settings write', () => {
+  const failed = fixture();
+  failed.fs.copyFileSync = () => { throw new Error('denied'); };
+  assert.throws(failed.run, /denied/);
+  assert.equal(failed.files.get(''), original);
+  const changed = fixture();
+  const copy = changed.fs.copyFileSync;
+  changed.fs.copyFileSync = (...args) => { copy(...args); changed.files.set('', '{}'); };
+  assert.throws(changed.run, /changed during backup/);
+  assert.equal(changed.files.get(''), '{}');
+  assert.equal(changed.files.get('.bak'), original);
+});

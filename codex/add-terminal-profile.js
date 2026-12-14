@@ -1,12 +1,21 @@
 // Add "Hyacine Dusklight" scheme + themed "风堇 Hyacine" profile to Windows Terminal
 const fs = require('fs');
 const path = 'C:/Users/33352/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json';
-fs.copyFileSync(path, path + '.bak');
-
-const s = JSON.parse(fs.readFileSync(path, 'utf8'));
+const original = fs.readFileSync(path);
+const s = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(original));
+const isObject = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const isList = x => x === undefined || (Array.isArray(x) && x.every(isObject));
+if (!isObject(s) || !isList(s.schemes) ||
+    (s.profiles !== undefined && (!isObject(s.profiles) || !isList(s.profiles.list)))) {
+  throw new Error('Unexpected Windows Terminal settings structure; no changes made.');
+}
 
 s.schemes = s.schemes || [];
-if (!s.schemes.some(x => x.name === 'Hyacine Dusklight')) {
+s.profiles = s.profiles || {};
+s.profiles.list = s.profiles.list || [];
+const addScheme = !s.schemes.some(x => x.name === 'Hyacine Dusklight');
+const addProfile = !s.profiles.list.some(x => x.name === '风堇 Hyacine');
+if (addScheme) {
   s.schemes.push({
     name: 'Hyacine Dusklight',
     background: '#221E42',
@@ -32,9 +41,7 @@ if (!s.schemes.some(x => x.name === 'Hyacine Dusklight')) {
   });
 }
 
-s.profiles = s.profiles || {};
-s.profiles.list = s.profiles.list || [];
-if (!s.profiles.list.some(x => x.name === '风堇 Hyacine')) {
+if (addProfile) {
   s.profiles.list.push({
     name: '风堇 Hyacine',
     guid: '{a7c3f1e9-5b8d-4e2a-b6c1-9d0e4f8a2b31}',
@@ -49,5 +56,27 @@ if (!s.profiles.list.some(x => x.name === '风堇 Hyacine')) {
   });
 }
 
-fs.writeFileSync(path, JSON.stringify(s, null, 4));
-console.log('WT settings updated: schemes=' + s.schemes.length + ' profiles=' + s.profiles.list.length);
+function createBackup() {
+  for (let i = 0; ; i++) {
+    const backup = path + '.bak' + (i ? '.' + i : '');
+    try {
+      fs.copyFileSync(path, backup, fs.constants.COPYFILE_EXCL);
+      return backup;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+  }
+}
+
+if (addScheme || addProfile) {
+  const updated = JSON.stringify(s, null, 4);
+  const backup = createBackup();
+  if (!fs.readFileSync(backup).equals(original) || !fs.readFileSync(path).equals(original)) {
+    throw new Error('WT settings changed during backup; settings not updated.');
+  }
+  console.log('WT settings backup: ' + backup);
+  fs.writeFileSync(path, updated);
+  console.log('WT settings updated: schemes=' + s.schemes.length + ' profiles=' + s.profiles.list.length);
+} else {
+  console.log('WT settings unchanged: scheme and profile already present.');
+}
