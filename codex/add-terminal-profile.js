@@ -14,7 +14,12 @@ s.schemes = s.schemes || [];
 s.profiles = s.profiles || {};
 s.profiles.list = s.profiles.list || [];
 const addScheme = !s.schemes.some(x => x.name === 'Hyacine Dusklight');
-const addProfile = !s.profiles.list.some(x => x.name === '风堇 Hyacine');
+const profileGuid = '{a7c3f1e9-5b8d-4e2a-b6c1-9d0e4f8a2b31}';
+// A user can rename the profile without changing its GUID.
+const addProfile = !s.profiles.list.some(x => {
+  const guid = typeof x.guid === 'string' ? x.guid.toLowerCase() : '';
+  return x.name === '风堇 Hyacine' || guid === profileGuid || guid === profileGuid.slice(1, -1);
+});
 if (addScheme) {
   s.schemes.push({
     name: 'Hyacine Dusklight',
@@ -44,7 +49,7 @@ if (addScheme) {
 if (addProfile) {
   s.profiles.list.push({
     name: '风堇 Hyacine',
-    guid: '{a7c3f1e9-5b8d-4e2a-b6c1-9d0e4f8a2b31}',
+    guid: profileGuid,
     commandline: '%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     startingDirectory: '%USERPROFILE%',
     colorScheme: 'Hyacine Dusklight',
