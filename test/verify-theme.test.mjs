@@ -52,3 +52,20 @@ test('rejects stale commands even when the correct filename is documented elsewh
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Missing or incorrectly capitalized asset: zcode\/inject\.js/);
 });
+
+test('rejects non-empty icons with a truncated header, directory or image', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'icon/hyacine.ico');
+  const good = readFileSync(file);
+  const malformed = [
+    [good.subarray(0, 1), /Truncated ICO header/],
+    [good.subarray(0, 21), /Truncated ICO directory/],
+    [good.subarray(0, 22), /ICO image data is outside the file/],
+  ];
+  for (const [bytes, message] of malformed) {
+    writeFileSync(file, bytes);
+    const result = verify(dir);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, message);
+  }
+});

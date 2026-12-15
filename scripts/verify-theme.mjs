@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Check the distributed files without running the ZCode watcher or the Terminal installer.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +29,33 @@ for (const readme of ['README.md', 'README.en.md']) {
   }
 }
 
+// An ICO can be non-empty yet truncated before a listed image ends.
+function verifyIcoDirectory(asset) {
+  const fd = openSync(join(root, asset), 'r');
+  try {
+    const size = fstatSync(fd).size;
+    const header = Buffer.alloc(6);
+    assert.equal(readSync(fd, header, 0, header.length, 0), header.length, 'Truncated ICO header: ' + asset);
+    const count = header.readUInt16LE(4);
+    assert.ok(header.readUInt16LE(0) === 0 && header.readUInt16LE(2) === 1 && count > 0,
+      'Invalid ICO header: ' + asset);
+
+    const directoryEnd = header.length + count * 16;
+    assert.ok(directoryEnd <= size, 'Truncated ICO directory: ' + asset);
+    const entry = Buffer.alloc(16);
+    for (let i = 0; i < count; i++) {
+      assert.equal(readSync(fd, entry, 0, entry.length, header.length + i * entry.length), entry.length,
+        'Truncated ICO directory: ' + asset);
+      const length = entry.readUInt32LE(8);
+      const offset = entry.readUInt32LE(12);
+      assert.ok(length > 0 && offset >= directoryEnd && offset + length <= size,
+        'ICO image data is outside the file: ' + asset + ' (entry ' + (i + 1) + ')');
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 const dirs = readdirSync(root);
 for (const asset of assets) {
   const [dir, name, ...extra] = asset.split('/');
@@ -37,6 +64,7 @@ for (const asset of assets) {
     `Missing or incorrectly capitalized asset: ${asset}`);
   const stat = statSync(join(root, asset));
   assert.ok(stat.isFile() && stat.size > 0, `Expected a non-empty file: ${asset}`);
+  if (asset.toLowerCase().endsWith('.ico')) verifyIcoDirectory(asset);
   assert.ok([asset, dir, dir + '/'].some(entry => pkg.files.includes(entry)),
     `Asset not listed in package.json files: ${asset}`);
 }
