@@ -80,3 +80,43 @@ test('a failed backup or concurrent edit stops the settings write', () => {
   assert.equal(changed.files.get(''), '{}');
   assert.equal(changed.files.get('.bak'), original);
 });
+
+test('renaming the profile does not add its GUID again or rewrite settings', () => {
+  const first = fixture();
+  first.run();
+  const settings = JSON.parse(first.files.get(''));
+  const profile = settings.profiles.list.at(-1);
+  profile.name = 'My terminal';
+  profile.font.size = 18;
+  const id = profile.guid;
+  for (const guid of [id, id.toUpperCase(), id.slice(1, -1)]) {
+    profile.guid = guid;
+    const input = JSON.stringify(settings);
+    const { files, writes, run } = fixture(input);
+    run();
+    assert.deepEqual(writes, []);
+    assert.equal(files.get(''), input);
+  }
+});
+
+test('a missing scheme is added without duplicating a renamed profile', () => {
+  const renamed = { name: 'Custom', guid: '{a7c3f1e9-5b8d-4e2a-b6c1-9d0e4f8a2b31}', hidden: true };
+  const input = JSON.stringify({ profiles: { list: [renamed] } });
+  const { files, run } = fixture(input);
+  run();
+  const settings = JSON.parse(files.get(''));
+  assert.deepEqual(settings.profiles.list, [renamed]);
+  assert.deepEqual(settings.schemes.map(x => x.name), ['Hyacine Dusklight']);
+  assert.equal(files.get('.bak'), input);
+});
+
+test('other GUIDs still allow insertion and a matching name still prevents it', () => {
+  for (const name of ['Other', '风堇 Hyacine']) {
+    const other = { name, guid: '{a7c3f1e9-5b8d-4e2a-b6c1-9d0e4f8a2b32}' };
+    const { files, run } = fixture(JSON.stringify({ profiles: { list: [other] } }));
+    run();
+    const list = JSON.parse(files.get('')).profiles.list;
+    assert.deepEqual(list[0], other);
+    assert.equal(list.length, name === 'Other' ? 2 : 1);
+  }
+});
