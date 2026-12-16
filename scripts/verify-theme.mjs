@@ -56,6 +56,56 @@ function verifyIcoDirectory(asset) {
   }
 }
 
+// Marker/layout sanity only; this is not a pixel decoder.
+function verifyJpegMarkers(asset) {
+  const data = readFileSync(join(root, asset));
+  assert.ok(data[0] === 0xff && data[1] === 0xd8, 'Missing JPEG start marker: ' + asset);
+  let offset = 2;
+  let frame = false;
+  let scan = false;
+  let inScan = false;
+
+  while (offset < data.length) {
+    if (inScan) {
+      offset = data.indexOf(0xff, offset);
+      if (offset < 0) break;
+    }
+    assert.equal(data[offset], 0xff, 'Expected a JPEG marker: ' + asset);
+    while (data[offset] === 0xff) offset++;
+    if (offset === data.length) break;
+    const marker = data[offset++];
+    const restart = marker >= 0xd0 && marker <= 0xd7;
+    // Entropy-coded bytes may escape FF with 00 or contain a restart marker.
+    if (inScan && (marker === 0x00 || restart)) continue;
+    if (marker === 0xd9) {
+      assert.ok(frame && scan, 'JPEG ended before a frame and scan: ' + asset);
+      return;
+    }
+    inScan = false;
+    assert.ok(marker !== 0x00 && marker !== 0xd8 && !restart, 'Unexpected JPEG marker: ' + asset);
+    if (marker === 0x01) continue; // TEM is standalone.
+
+    assert.ok(offset + 2 <= data.length, 'Truncated JPEG segment: ' + asset);
+    const length = data.readUInt16BE(offset);
+    assert.ok(length >= 2 && offset + length <= data.length, 'Invalid or truncated JPEG segment: ' + asset);
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      const components = length >= 8 ? data[offset + 7] : 0;
+      assert.ok(components > 0 && length === 8 + 3 * components && data.readUInt16BE(offset + 5) > 0,
+        'Invalid JPEG frame header: ' + asset);
+      frame = true;
+    }
+    if (marker === 0xda) {
+      assert.ok(frame, 'JPEG scan precedes its frame: ' + asset);
+      const components = length >= 6 ? data[offset + 2] : 0;
+      assert.ok(components > 0 && length === 6 + 2 * components, 'Invalid JPEG scan header: ' + asset);
+      scan = inScan = true;
+    }
+    // Jump over metadata and table payloads, which can contain marker-like bytes.
+    offset += length;
+  }
+  assert.fail('Missing JPEG end marker: ' + asset);
+}
+
 const dirs = readdirSync(root);
 for (const asset of assets) {
   const [dir, name, ...extra] = asset.split('/');
@@ -65,6 +115,7 @@ for (const asset of assets) {
   const stat = statSync(join(root, asset));
   assert.ok(stat.isFile() && stat.size > 0, `Expected a non-empty file: ${asset}`);
   if (asset.toLowerCase().endsWith('.ico')) verifyIcoDirectory(asset);
+  if (/\.jpe?g$/i.test(asset)) verifyJpegMarkers(asset);
   assert.ok([asset, dir, dir + '/'].some(entry => pkg.files.includes(entry)),
     `Asset not listed in package.json files: ${asset}`);
 }
