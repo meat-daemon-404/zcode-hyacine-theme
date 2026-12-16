@@ -18,9 +18,9 @@ const required = [
 const assets = new Set();
 for (const readme of ['README.md', 'README.en.md']) {
   const text = readFileSync(join(root, readme), 'utf8');
-  // Check commands too: a correct filename elsewhere must not mask a stale example.
+  // Check commands too, and treat ./ as the same repository-root asset path.
   const paths = new Set();
-  for (const [, path] of text.matchAll(/`(?:node )?((?:zcode|codex|icon|wallpapers)\/[^\n`]+)`/g)) {
+  for (const [, path] of text.matchAll(/`(?:node )?(?:\.\/)?((?:zcode|codex|icon|wallpapers)\/[^\n`]+)`/g)) {
     assets.add(path);
     paths.add(path);
   }
