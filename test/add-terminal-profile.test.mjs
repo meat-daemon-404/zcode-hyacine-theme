@@ -120,3 +120,46 @@ test('other GUIDs still allow insertion and a matching name still prevents it', 
     assert.equal(list.length, name === 'Other' ? 2 : 1);
   }
 });
+
+test('a single UTF-8 BOM is preserved in the updated settings and exact backup', () => {
+  const input = '\uFEFF' + original;
+  const { files, writes, run } = fixture(input, { '.bak': 'older backup' });
+  run();
+  assert.equal(files.get('.bak'), 'older backup');
+  assert.equal(files.get('.bak.1'), input);
+  const updated = files.get('');
+  assert.ok(updated.startsWith('\uFEFF{'));
+  const { schemes, profiles } = JSON.parse(updated.slice(1));
+  assert.deepEqual(schemes.map(x => x.name), ['Hyacine Dusklight']);
+  assert.deepEqual(profiles.list.map(x => x.name), ['Keep', '风堇 Hyacine']);
+
+  // A subsequent run must leave the BOM and all bytes in place.
+  writes.length = 0;
+  run();
+  assert.deepEqual(writes, []);
+  assert.equal(files.get(''), updated);
+  assert.equal(files.get('.bak.1'), input);
+});
+
+test('a renamed GUID is still a no-op in BOM-prefixed settings', () => {
+  const first = fixture();
+  first.run();
+  const settings = JSON.parse(first.files.get(''));
+  settings.profiles.list.at(-1).name = 'Another fixture name';
+  const input = '\uFEFF' + JSON.stringify(settings);
+  const { files, writes, run } = fixture(input);
+  run();
+  assert.deepEqual(writes, []);
+  assert.equal(files.get(''), input);
+});
+
+test('double BOM, BOM-only, and malformed UTF-8 still fail without writing', () => {
+  const invalid = Buffer.concat([Buffer.from('\uFEFF{"value":"'), Buffer.from([0xc3, 0x28]), Buffer.from('"}')]);
+  for (const input of ['\uFEFF\uFEFF{}', '\uFEFF', invalid]) {
+    const { files, writes, run } = fixture(input, { '.bak': 'older backup' });
+    assert.throws(run);
+    assert.deepEqual(writes, []);
+    assert.equal(files.get('.bak'), 'older backup');
+    assert.equal(files.get(''), input);
+  }
+});
