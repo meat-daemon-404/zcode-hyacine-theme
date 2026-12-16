@@ -69,3 +69,40 @@ test('rejects non-empty icons with a truncated header, directory or image', t =>
     assert.match(result.stderr, message);
   }
 });
+
+test('rejects mislabeled and truncated wallpaper JPEGs', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'wallpapers/hyacine-static.jpg');
+  const good = readFileSync(file);
+  const bad = [
+    [Buffer.from('this is not a JPEG'), /Missing JPEG start marker/],
+    [good.subarray(0, 20), /JPEG segment|Missing JPEG end marker/],
+    [good.subarray(0, good.length - 2), /Missing JPEG end marker/],
+    [Buffer.from([0xff, 0xd8, 0xff, 0xd9]), /JPEG ended before a frame and scan/],
+    [Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 2, 0xff, 0xd9]), /Invalid JPEG frame header/],
+  ];
+  for (const [bytes, message] of bad) {
+    writeFileSync(file, bytes);
+    const result = verify(dir);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, message);
+  }
+});
+
+test('uses the real image end marker, not a lookalike inside metadata', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'wallpapers/hyacine-static.jpg');
+  const good = readFileSync(file);
+  const metadata = Buffer.from([0xff, 0xef, 0x00, 0x06, 0x41, 0xff, 0xd9, 0x42]);
+  const withMetadata = Buffer.concat([good.subarray(0, 2), metadata, good.subarray(2)]);
+  // Keep metadata, but remove the actual EOI from the scan.
+  writeFileSync(file, withMetadata.subarray(0, withMetadata.length - 2));
+  let result = verify(dir);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Missing JPEG end marker/);
+
+  // One complete picture may have harmless trailing bytes.
+  writeFileSync(file, Buffer.concat([withMetadata, Buffer.from('trailing bytes')]));
+  result = verify(dir);
+  assert.equal(result.status, 0, result.stderr);
+});
