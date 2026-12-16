@@ -53,6 +53,42 @@ test('rejects stale commands even when the correct filename is documented elsewh
   assert.match(result.stderr, /Missing or incorrectly capitalized asset: zcode\/inject\.js/);
 });
 
+test('accepts explicit repository-relative paths in both READMEs without double counting', t => {
+  const dir = fixture(t);
+  const baseline = verify(dir);
+  assert.equal(baseline.status, 0, baseline.stderr);
+  const paths = ['zcode/hyacine-theme.mjs', 'codex/Hyacine Dusklight.tmTheme',
+    'codex/add-terminal-profile.js', 'icon/hyacine.ico', 'wallpapers/hyacine-static.jpg'];
+  for (const name of ['README.md', 'README.en.md']) {
+    const file = join(dir, name);
+    let text = readFileSync(file, 'utf8');
+    for (const path of paths) {
+      assert.ok(text.includes(path));
+      text = text.replaceAll(path, './' + path);
+    }
+    writeFileSync(file, text + '\n`icon/hyacine.ico`\n');
+  }
+  const result = verify(dir);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, baseline.stdout);
+  assert.equal(result.stderr, baseline.stderr);
+});
+
+test('checks stale explicit-relative examples even when the valid asset is also named', t => {
+  const dir = fixture(t);
+  const readme = join(dir, 'README.en.md');
+  const text = readFileSync(readme, 'utf8');
+  for (const [example, missing] of [
+    ['node ./zcode/not-shipped.mjs', 'zcode/not-shipped.mjs'],
+    ['./wallpapers/not-shipped.jpg', 'wallpapers/not-shipped.jpg'],
+  ]) {
+    writeFileSync(readme, text + '\n`' + example + '`\n');
+    const result = verify(dir);
+    assert.notEqual(result.status, 0);
+    assert.ok(result.stderr.includes('Missing or incorrectly capitalized asset: ' + missing), result.stderr);
+  }
+});
+
 test('rejects non-empty icons with a truncated header, directory or image', t => {
   const dir = fixture(t);
   const file = join(dir, 'icon/hyacine.ico');
