@@ -2,7 +2,10 @@
 const fs = require('fs');
 const path = 'C:/Users/33352/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json';
 const original = fs.readFileSync(path);
-const s = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(original));
+// Retain an existing UTF-8 BOM when serializing; admit exactly one at the start.
+const decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(original);
+const bom = decoded.startsWith('\uFEFF') ? '\uFEFF' : '';
+const s = JSON.parse(decoded.slice(bom.length));
 const isObject = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isList = x => x === undefined || (Array.isArray(x) && x.every(isObject));
 if (!isObject(s) || !isList(s.schemes) ||
@@ -74,7 +77,7 @@ function createBackup() {
 }
 
 if (addScheme || addProfile) {
-  const updated = JSON.stringify(s, null, 4);
+  const updated = bom + JSON.stringify(s, null, 4);
   const backup = createBackup();
   if (!fs.readFileSync(backup).equals(original) || !fs.readFileSync(path).equals(original)) {
     throw new Error('WT settings changed during backup; settings not updated.');
