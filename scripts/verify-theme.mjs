@@ -29,6 +29,38 @@ for (const readme of ['README.md', 'README.en.md']) {
   }
 }
 
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+// A size-consistent ICO entry can still contain a partial PNG. Check only
+// its chunk framing; do not decode pixels or assume older bitmap entries are PNG.
+function verifyIcoPng(fd, start, size, label) {
+  const header = Buffer.alloc(8);
+  if (size < header.length || readSync(fd, header, 0, header.length, start) !== header.length ||
+      !header.equals(PNG_SIGNATURE)) return;
+
+  const first = start + header.length;
+  const end = start + size;
+  let hasImageData = false;
+  for (let pos = first; pos + 12 <= end;) {
+    assert.equal(readSync(fd, header, 0, header.length, pos), header.length,
+      'Truncated PNG chunk header in ICO: ' + label);
+    const length = header.readUInt32BE(0);
+    const type = header.toString('ascii', 4);
+    assert.ok(length <= end - pos - 12, 'Truncated PNG chunk in ICO: ' + label);
+    if (pos === first) {
+      assert.ok(type === 'IHDR' && length === 13, 'Missing PNG IHDR in ICO: ' + label);
+    }
+    if (type === 'IDAT') hasImageData = true;
+    if (type === 'IEND') {
+      assert.ok(hasImageData && length === 0, 'Incomplete PNG image in ICO: ' + label);
+      return;
+    }
+    pos += length + 12; // Length, type, payload, CRC.
+  }
+  assert.fail('Missing PNG IEND in ICO: ' + label);
+}
+
+
 // An ICO can be non-empty yet truncated before a listed image ends.
 function verifyIcoDirectory(asset) {
   const fd = openSync(join(root, asset), 'r');
@@ -48,8 +80,10 @@ function verifyIcoDirectory(asset) {
         'Truncated ICO directory: ' + asset);
       const length = entry.readUInt32LE(8);
       const offset = entry.readUInt32LE(12);
+      const label = asset + ' (entry ' + (i + 1) + ')';
       assert.ok(length > 0 && offset >= directoryEnd && offset + length <= size,
-        'ICO image data is outside the file: ' + asset + ' (entry ' + (i + 1) + ')');
+        'ICO image data is outside the file: ' + label);
+      verifyIcoPng(fd, offset, length, label);
     }
   } finally {
     closeSync(fd);
