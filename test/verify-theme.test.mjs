@@ -142,3 +142,30 @@ test('uses the real image end marker, not a lookalike inside metadata', t => {
   result = verify(dir);
   assert.equal(result.status, 0, result.stderr);
 });
+
+test('rejects a complete JPEG whose scan selects an undeclared frame component', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'wallpapers/hyacine-static.jpg');
+  // A complete 8x8 grayscale JPEG with just component 1.
+  const good = Buffer.from(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8l' +
+    'JCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/wAALCAAIAAgBAREA/8QAHwAA' +
+    'AQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQR' +
+    'BRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RF' +
+    'RkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ip' +
+    'qrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/9oACAEB' +
+    'AAA/ACv/2Q==', 'base64');
+  writeFileSync(file, good);
+  const before = verify(dir);
+  assert.equal(before.status, 0, before.stderr);
+  const scan = good.indexOf(Buffer.from([0xff, 0xda]));
+  assert.notEqual(scan, -1);
+  assert.equal(good[scan + 4], 1); // one scan component
+  assert.equal(good[scan + 5], 1); // its declared component ID
+  const bad = Buffer.from(good);
+  bad[scan + 5] = 2;
+  writeFileSync(file, bad);
+  const after = verify(dir);
+  assert.notEqual(after.status, 0);
+  assert.match(after.stderr, /Unknown JPEG scan component: wallpapers\/hyacine-static\.jpg/);
+});
