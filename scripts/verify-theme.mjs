@@ -61,7 +61,7 @@ function verifyJpegMarkers(asset) {
   const data = readFileSync(join(root, asset));
   assert.ok(data[0] === 0xff && data[1] === 0xd8, 'Missing JPEG start marker: ' + asset);
   let offset = 2;
-  let frame = false;
+  let frameComponents = null;
   let scan = false;
   let inScan = false;
 
@@ -78,7 +78,7 @@ function verifyJpegMarkers(asset) {
     // Entropy-coded bytes may escape FF with 00 or contain a restart marker.
     if (inScan && (marker === 0x00 || restart)) continue;
     if (marker === 0xd9) {
-      assert.ok(frame && scan, 'JPEG ended before a frame and scan: ' + asset);
+      assert.ok(frameComponents && scan, 'JPEG ended before a frame and scan: ' + asset);
       return;
     }
     inScan = false;
@@ -92,12 +92,19 @@ function verifyJpegMarkers(asset) {
       const components = length >= 8 ? data[offset + 7] : 0;
       assert.ok(components > 0 && length === 8 + 3 * components && data.readUInt16BE(offset + 5) > 0,
         'Invalid JPEG frame header: ' + asset);
-      frame = true;
+      frameComponents = new Set();
+      for (let i = 0; i < components; i++) frameComponents.add(data[offset + 8 + 3 * i]);
     }
     if (marker === 0xda) {
-      assert.ok(frame, 'JPEG scan precedes its frame: ' + asset);
+      assert.ok(frameComponents, 'JPEG scan precedes its frame: ' + asset);
       const components = length >= 6 ? data[offset + 2] : 0;
       assert.ok(components > 0 && length === 6 + 2 * components, 'Invalid JPEG scan header: ' + asset);
+      // A progressive scan may select only some components of the frame.
+      // T.81 B.2.3: each scan selector must refer to a declared component.
+      for (let i = 0; i < components; i++) {
+        const selector = data[offset + 3 + 2 * i];
+        assert.ok(frameComponents.has(selector), 'Unknown JPEG scan component: ' + asset);
+      }
       scan = inScan = true;
     }
     // Jump over metadata and table payloads, which can contain marker-like bytes.
