@@ -106,6 +106,34 @@ test('rejects non-empty icons with a truncated header, directory or image', t =>
   }
 });
 
+test('rejects an accidentally truncated PNG even when its ICO directory length matches', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'icon/hyacine.ico');
+  const good = readFileSync(file);
+  const normal = verify(dir);
+  assert.equal(normal.status, 0, normal.stderr);
+  const payloadLength = good.readUInt32LE(14);
+  const payloadAt = good.readUInt32LE(18);
+
+  for (const [length, diagnostic] of [
+    [Math.floor(payloadLength / 2), /Truncated PNG chunk in ICO/],
+    [payloadLength - 12, /Missing PNG IEND in ICO/],
+  ]) {
+    const truncated = Buffer.from(good.subarray(0, payloadAt + length));
+    // An exporter can record the number of available bytes after a partial copy.
+    truncated.writeUInt32LE(length, 14);
+    writeFileSync(file, truncated);
+    const result = verify(dir);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, diagnostic);
+    assert.match(result.stderr, /icon\/hyacine\.ico \(entry 1\)/);
+  }
+
+  writeFileSync(file, good);
+  assert.equal(verify(dir).stdout, normal.stdout);
+});
+
+
 test('rejects mislabeled and truncated wallpaper JPEGs', t => {
   const dir = fixture(t);
   const file = join(dir, 'wallpapers/hyacine-static.jpg');
