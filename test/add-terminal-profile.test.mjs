@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import { constants, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import path from 'node:path';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../codex/add-terminal-profile.js', import.meta.url), 'utf8');
 const original = '{ "profiles": { "list": [ { "name": "Keep" } ] } }\r\n';
 
 // Only the script itself is read from disk. All settings operations use this in-memory map.
-function fixture(initial = original, existing = {}) {
+function fixture(initial = original, existing = {}, args = [path.resolve('test-settings', 'settings.json')]) {
   const files = new Map([['', initial], ...Object.entries(existing)]);
-  const log = [], writes = [];
+  const log = [], writes = [], reads = [];
+  const installDir = path.resolve('theme with spaces', 'codex');
+  const settingsPath = path.resolve('test-settings', 'settings.json');
   const key = file => file.slice(file.lastIndexOf('settings.json') + 'settings.json'.length);
   const fs = {
     constants,
-    readFileSync: file => Buffer.from(files.get(key(file))),
+    readFileSync: file => { reads.push(file); return Buffer.from(files.get(key(file))); },
     copyFileSync(from, to, flags) {
       writes.push(key(to));
       if (files.has(key(to)) && flags === constants.COPYFILE_EXCL) {
@@ -27,10 +30,15 @@ function fixture(initial = original, existing = {}) {
     },
   };
   const run = () => runInNewContext(source, {
-    require(name) { assert.equal(name, 'fs'); return fs; },
+    require(name) {
+      if (name === 'node:path') return path;
+      assert.equal(name, 'fs'); return fs;
+    },
+    process: { argv: ['node', 'add-terminal-profile.js', ...args] },
+    __dirname: installDir,
     TextDecoder, console: { log: line => log.push(line) },
   });
-  return { files, log, writes, fs, run };
+  return { files, log, writes, reads, fs, run, installDir, settingsPath };
 }
 
 test('first edit saves the exact input; a repeat performs no writes', () => {
@@ -162,4 +170,21 @@ test('double BOM, BOM-only, and malformed UTF-8 still fail without writing', () 
     assert.equal(files.get('.bak'), 'older backup');
     assert.equal(files.get(''), input);
   }
+});
+
+test('requires exactly one explicit settings.json path before any reads or writes', () => {
+  for (const args of [[], [''], ['other.json'], ['settings.json', 'extra']]) {
+    const { run, reads, writes } = fixture(original, {}, args);
+    assert.throws(run, /Usage:/);
+    assert.deepEqual(reads, []);
+    assert.deepEqual(writes, []);
+  }
+});
+
+test('reads only the explicit settings path and resolves wallpaper from installation directory', () => {
+  const { files, reads, run, installDir, settingsPath } = fixture();
+  run();
+  assert.equal(reads[0], settingsPath);
+  assert.equal(JSON.parse(files.get('')).profiles.list.at(-1).backgroundImage,
+    path.resolve(installDir, '..', 'wallpapers', 'hyacine-static.jpg'));
 });
