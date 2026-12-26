@@ -1,6 +1,13 @@
 // Add "Hyacine Dusklight" scheme + themed "风堇 Hyacine" profile to Windows Terminal
 const fs = require('fs');
-const path = 'C:/Users/33352/AppData/Local/Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState/settings.json';
+const nodePath = require('node:path');
+const args = process.argv.slice(2);
+if (args.length !== 1 || !args[0].trim() ||
+    nodePath.basename(args[0]).toLowerCase() !== 'settings.json') {
+  throw new Error('Usage: node add-terminal-profile.js <path/to/settings.json>');
+}
+const path = nodePath.resolve(args[0]);
+const wallpaper = nodePath.resolve(__dirname, '..', 'wallpapers', 'hyacine-static.jpg');
 const original = fs.readFileSync(path);
 // Retain an existing UTF-8 BOM when serializing; admit exactly one at the start.
 const decoded = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(original);
@@ -56,7 +63,7 @@ if (addProfile) {
     commandline: '%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
     startingDirectory: '%USERPROFILE%',
     colorScheme: 'Hyacine Dusklight',
-    backgroundImage: 'C:\\Users\\33352\\zcode-hyacine-theme\\wallpapers\\hyacine-static.jpg',
+    backgroundImage: wallpaper,
     backgroundImageOpacity: 0.16,
     backgroundImageStretchMode: 'uniformToFill',
     useAcrylic: false,

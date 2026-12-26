@@ -11,7 +11,11 @@
 
 - **ZCode**：`zcode/hyacine-theme.mjs` 内含样式和监听脚本，没有单独的 CSS 文件。脚本轮询本机的 `127.0.0.1:9222`；仅在已启用该调试端口的本地 ZCode 环境中运行 `node zcode/hyacine-theme.mjs`。
 - **Codex CLI**：将 `codex/Hyacine Dusklight.tmTheme` 复制到 Codex 主题目录，保留文件名中的空格和大小写。
-- **Windows Terminal**：配色和配置示例在 `codex/add-terminal-profile.js` 中。脚本会改写设置，且带有作者本机的绝对路径。请先备份自己的设置，再手动合并所需内容，并将背景图路径改为本地的 `wallpapers/hyacine-static.jpg`。
+- **Windows Terminal**：运行 `codex/add-terminal-profile.js` 时必须显式提供自己的 settings.json 路径，例如在仓库根目录运行以下命令（替换为真实路径）。脚本会改写该文件，先创建不覆盖旧备份的副本；背景图使用安装目录下的 `wallpapers/hyacine-static.jpg`。
+
+  ```powershell
+  node codex/add-terminal-profile.js "C:\path\to\settings.json"
+  ```
 - **快捷方式图标**：`icon/hyacine.ico`。
 
 ## 离线检查

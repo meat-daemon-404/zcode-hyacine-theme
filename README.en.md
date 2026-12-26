@@ -11,7 +11,11 @@
 
 - **ZCode**: `zcode/hyacine-theme.mjs` contains both the stylesheet and the watcher. Run `node zcode/hyacine-theme.mjs` only with a local ZCode instance already configured for debugging at `127.0.0.1:9222`.
 - **Codex CLI**: Copy `codex/Hyacine Dusklight.tmTheme` to your Codex themes directory, preserving the spaces and capitalization.
-- **Windows Terminal**: `codex/add-terminal-profile.js` contains the scheme and profile. It rewrites settings and uses absolute paths specific to the author's machine. Back up your settings, merge the desired entries manually and point the background image to your local `wallpapers/hyacine-static.jpg`.
+- **Windows Terminal**: `codex/add-terminal-profile.js` requires you to explicitly supply your own settings.json path. From the repository root, run the command below (replace the example path with your real path). It rewrites that file after creating a backup without overwriting existing backups. The background uses `wallpapers/hyacine-static.jpg` from the installation directory.
+
+  ```powershell
+  node codex/add-terminal-profile.js "C:\path\to\settings.json"
+  ```
 - **Shortcut icon**: `icon/hyacine.ico`.
 
 ## Offline verification
