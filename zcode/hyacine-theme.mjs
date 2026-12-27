@@ -82,44 +82,69 @@ const TEXT_MAP = [
 ];
 
 const BOOT = `(function(){
+  // CDP's document-start hook is also invoked after navigation and in frames.
+  if (window.top !== window || !window.location.pathname.endsWith('/renderer/index.html')) return;
   var MAP = ${JSON.stringify(TEXT_MAP.map(([r, s]) => [r.source, s]))};
+  var LABELS = MAP.map(function(m){ return [new RegExp('^(?:' + m[0] + ')$'), m[1]]; });
   function replaceText(s){
     for (var i = 0; i < MAP.length; i++) s = s.replace(new RegExp(MAP[i][0], 'g'), MAP[i][1]);
     return s;
   }
-  function walk(root){
-    if (!root) return;
-    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    var n, touched = false;
-    while ((n = w.nextNode())) {
-      if (MAP.some(function(m){ return m[0].test(n.textContent); })) {
-        n.textContent = replaceText(n.textContent);
-        touched = true;
+  function textLabel(node){
+    var el = node.parentElement;
+    if (!el || el.closest('script,style,pre,code,textarea,[contenteditable],[role="textbox"],[role="log"]')) return;
+    // Restrict personalization to fixed controls, not arbitrary message text.
+    if (!el.closest('button,label,[role="button"],[role="status"],[role="alert"]')) return;
+    var original = node.textContent, label = original.trim();
+    for (var i = 0; i < LABELS.length; i++) {
+      if (LABELS[i][0].test(label)) {
+        var next = original.replace(label, LABELS[i][1]);
+        if (next !== original) node.textContent = next;
+        return;
       }
     }
-    var els = root.querySelectorAll ? root.querySelectorAll('[placeholder]') : [];
-    for (var j = 0; j < els.length; j++) {
-      var np = replaceText(els[j].getAttribute('placeholder') || '');
-      if (np !== els[j].getAttribute('placeholder')) els[j].setAttribute('placeholder', np);
-    }
-    return touched;
+  }
+  function placeholder(el){
+    if (!el.hasAttribute('placeholder')) return;
+    var old = el.getAttribute('placeholder'), next = replaceText(old);
+    if (next !== old) el.setAttribute('placeholder', next);
+  }
+  function walk(root){
+    if (!root) return;
+    if (root.nodeType === Node.TEXT_NODE) { textLabel(root); return; }
+    if (root.nodeType !== Node.ELEMENT_NODE) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) textLabel(n);
+    placeholder(root);
+    var els = root.querySelectorAll('[placeholder]');
+    for (var j = 0; j < els.length; j++) placeholder(els[j]);
   }
   function run(){
     var s = document.getElementById('hyacine-theme');
     if (!s) {
       s = document.createElement('style');
       s.id = 'hyacine-theme';
-      (document.documentElement || document.head || document).appendChild(s);
+      document.documentElement.appendChild(s);
     }
-    s.textContent = ${JSON.stringify(CSS)};
+    var css = ${JSON.stringify(CSS)};
+    if (s.textContent !== css) s.textContent = css;
     walk(document.body);
     if (!window.__hyacineTextObserver) {
-      window.__hyacineTextObserver = new MutationObserver(function(){ walk(document.body); });
-      window.__hyacineTextObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+      window.__hyacineTextObserver = new MutationObserver(function(records){
+        for (var i = 0; i < records.length; i++) {
+          var r = records[i];
+          if (r.type === 'characterData') textLabel(r.target);
+          else if (r.type === 'attributes') placeholder(r.target);
+          else for (var j = 0; j < r.addedNodes.length; j++) walk(r.addedNodes[j]);
+        }
+      });
+      window.__hyacineTextObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['placeholder'] });
     }
   }
-  run();
-  document.addEventListener('DOMContentLoaded', run);
+  // The new-document CDP hook can run before <html> or <body> exists.
+  // The immediate Runtime.evaluate hook uses the already loaded document.
+  if (document.body) run();
+  else document.addEventListener('DOMContentLoaded', run, { once: true });
 })();`;
 
 const seen = new Set();
