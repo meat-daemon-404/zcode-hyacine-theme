@@ -135,9 +135,12 @@ function verifyJpegMarkers(asset) {
       assert.ok(components > 0 && length === 6 + 2 * components, 'Invalid JPEG scan header: ' + asset);
       // A progressive scan may select only some components of the frame.
       // T.81 B.2.3: each scan selector must refer to a declared component.
+      const selectors = new Set();
       for (let i = 0; i < components; i++) {
         const selector = data[offset + 3 + 2 * i];
         assert.ok(frameComponents.has(selector), 'Unknown JPEG scan component: ' + asset);
+        assert.ok(!selectors.has(selector), 'Duplicate JPEG scan component: ' + asset);
+        selectors.add(selector);
       }
       scan = inScan = true;
     }
