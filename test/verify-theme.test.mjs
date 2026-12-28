@@ -197,3 +197,34 @@ test('rejects a complete JPEG whose scan selects an undeclared frame component',
   assert.notEqual(after.status, 0);
   assert.match(after.stderr, /Unknown JPEG scan component: wallpapers\/hyacine-static\.jpg/);
 });
+
+test('rejects repeated component selectors in a JPEG scan', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'wallpapers/hyacine-static.jpg');
+  // Synthetic 8x8 RGB JPEG, with three distinct component selectors.
+  const good = Buffer.from(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof' +
+    'Hh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwh' +
+    'MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAAR' +
+    'CAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAA' +
+    'AgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkK' +
+    'FhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWG' +
+    'h4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl' +
+    '5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREA' +
+    'AgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYk' +
+    'NOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOE' +
+    'hYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk' +
+    '5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDyOiiiuw5D/9k=', 'base64');
+  writeFileSync(file, good);
+  assert.equal(verify(dir).status, 0);
+  const scan = good.indexOf(Buffer.from([0xff, 0xda]));
+  assert.notEqual(scan, -1);
+  assert.equal(good[scan + 4], 3);
+  assert.notEqual(good[scan + 5], good[scan + 7]);
+  const bad = Buffer.from(good);
+  bad[scan + 7] = bad[scan + 5];
+  writeFileSync(file, bad);
+  const result = verify(dir);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Duplicate JPEG scan component: wallpapers\/hyacine-static\.jpg/);
+});
