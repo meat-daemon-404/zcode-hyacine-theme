@@ -83,6 +83,8 @@ function verifyIcoDirectory(asset) {
       const label = asset + ' (entry ' + (i + 1) + ')';
       assert.ok(length > 0 && offset >= directoryEnd && offset + length <= size,
         'ICO image data is outside the file: ' + label);
+      // Even the smallest bitmap header is 12 bytes; a shorter entry cannot hold an image.
+      assert.ok(length >= 12, 'Truncated ICO image header: ' + label);
       verifyIcoPng(fd, offset, length, label);
     }
   } finally {

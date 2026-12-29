@@ -228,3 +228,18 @@ test('rejects repeated component selectors in a JPEG scan', t => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Duplicate JPEG scan component: wallpapers\/hyacine-static\.jpg/);
 });
+
+test('rejects an ICO entry whose recorded length matches a partial image header', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'icon/hyacine.ico');
+  const ico = Buffer.alloc(29);
+  ico.writeUInt16LE(1, 2); // ICO type
+  ico.writeUInt16LE(1, 4); // one entry
+  ico.writeUInt32LE(7, 14); // seven available bytes
+  ico.writeUInt32LE(22, 18);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a]).copy(ico, 22);
+  writeFileSync(file, ico);
+  const result = verify(dir);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Truncated ICO image header/);
+});
