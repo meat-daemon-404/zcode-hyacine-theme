@@ -243,3 +243,26 @@ test('rejects an ICO entry whose recorded length matches a partial image header'
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Truncated ICO image header/);
 });
+
+test('rejects repeated component IDs in a JPEG frame', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'wallpapers/hyacine-static.jpg');
+  // Synthetic marker framing: two frame declarations and separate scans.
+  const frame = Buffer.from([
+    0xff, 0xd8, 0xff, 0xc0, 0, 14, 8, 0, 8, 0, 8, 2,
+    1, 0x11, 0, 2, 0x11, 0,
+  ]);
+  const scan1 = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0x11]);
+  const scan2 = Buffer.from(scan1);
+  scan2[5] = 2;
+  const good = Buffer.concat([frame, scan1, scan2, Buffer.from([0xff, 0xd9])]);
+  writeFileSync(file, good);
+  assert.equal(verify(dir).status, 0);
+  const bad = Buffer.from(good);
+  bad[15] = 1; // duplicate frame component ID
+  bad[frame.length + scan1.length + 5] = 1; // keep scan references declared
+  writeFileSync(file, bad);
+  const result = verify(dir);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Duplicate JPEG frame component: wallpapers\/hyacine-static\.jpg/);
+});

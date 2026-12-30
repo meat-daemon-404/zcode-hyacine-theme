@@ -129,7 +129,11 @@ function verifyJpegMarkers(asset) {
       assert.ok(components > 0 && length === 8 + 3 * components && data.readUInt16BE(offset + 5) > 0,
         'Invalid JPEG frame header: ' + asset);
       frameComponents = new Set();
-      for (let i = 0; i < components; i++) frameComponents.add(data[offset + 8 + 3 * i]);
+      for (let i = 0; i < components; i++) {
+        const component = data[offset + 8 + 3 * i];
+        assert.ok(!frameComponents.has(component), 'Duplicate JPEG frame component: ' + asset);
+        frameComponents.add(component);
+      }
     }
     if (marker === 0xda) {
       assert.ok(frameComponents, 'JPEG scan precedes its frame: ' + asset);
