@@ -25,6 +25,14 @@ for (const readme of ['README.md', 'README.en.md']) {
     assets.add(path);
     paths.add(path);
   }
+  // Also check fenced shell examples such as the Terminal installer command.
+  // A script path is one argument; the following settings path is not an asset.
+  for (const [, block] of text.matchAll(/^[ \t]{0,3}```[^\r\n]*\r?\n([\s\S]*?)^[ \t]{0,3}```[ \t]*\r?$/gm)) {
+    for (const [, path] of block.matchAll(/^[ \t]*node[ \t]+(?:\.\/)?((?:zcode|codex|scripts)\/[^\s`]+)(?=[ \t\r]|$)/gm)) {
+      assets.add(path);
+      paths.add(path);
+    }
+  }
   for (const asset of required) {
     assert.ok(paths.has(asset), `${readme} must reference ${asset}`);
   }
