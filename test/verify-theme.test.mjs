@@ -266,3 +266,14 @@ test('rejects repeated component IDs in a JPEG frame', t => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Duplicate JPEG frame component: wallpapers\/hyacine-static\.jpg/);
 });
+
+test('rejects a package that leaves out the documented verifier', t => {
+  const dir = fixture(t);
+  const file = join(dir, 'package.json');
+  const pkg = JSON.parse(readFileSync(file, 'utf8'));
+  pkg.files = pkg.files.filter(entry => entry !== 'scripts/verify-theme.mjs');
+  writeFileSync(file, JSON.stringify(pkg));
+  const result = verify(dir);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /package\.json files: scripts\/verify-theme\.mjs/);
+});

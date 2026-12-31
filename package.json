@@ -24,6 +24,7 @@
     "codex/",
     "icon/",
     "wallpapers/",
+    "scripts/verify-theme.mjs",
     "README.md",
     "README.en.md",
     "CHANGELOG.md",
