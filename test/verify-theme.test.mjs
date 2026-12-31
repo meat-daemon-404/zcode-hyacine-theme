@@ -277,3 +277,18 @@ test('rejects a package that leaves out the documented verifier', t => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /package\.json files: scripts\/verify-theme\.mjs/);
 });
+
+test('checks fenced Terminal installer commands without consuming settings arguments', t => {
+  const dir = fixture(t);
+  const readme = join(dir, 'README.en.md');
+  const text = readFileSync(readme, 'utf8');
+  const command = 'node codex/add-terminal-profile.js "C:\\path\\to\\settings.json"';
+  assert.ok(text.includes(command));
+  writeFileSync(readme, text.replace(command, command.replace('node codex/', 'node ./codex/')));
+  const good = verify(dir);
+  assert.equal(good.status, 0, good.stderr);
+  writeFileSync(readme, text.replace(command, command.replace('add-terminal-profile.js', 'not-shipped.js')));
+  const bad = verify(dir);
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /Missing or incorrectly capitalized asset: codex\/not-shipped\.js/);
+});
