@@ -150,15 +150,20 @@ const BOOT = `(function(){
 const seen = new Set();
 
 async function injectInto(target) {
+  let ws;
   try {
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; setTimeout(() => rej(new Error('ws timeout')), 4000); });
     let id = 0;
-    const call = (method, params) => new Promise((resolve) => {
+    const call = (method, params) => new Promise((resolve, reject) => {
       const msgId = ++id;
       const onMsg = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.id === msgId) { ws.removeEventListener('message', onMsg); resolve(msg.result); }
+        if (msg.id === msgId) {
+          ws.removeEventListener('message', onMsg);
+          if (msg.error || msg.result?.exceptionDetails) reject(new Error(method + ' failed'));
+          else resolve(msg.result);
+        }
       };
       ws.addEventListener('message', onMsg);
       ws.send(JSON.stringify({ id: msgId, method, params }));
@@ -166,10 +171,11 @@ async function injectInto(target) {
     await call('Page.enable', {});
     await call('Page.addScriptToEvaluateOnNewDocument', { source: BOOT });
     await call('Runtime.evaluate', { expression: BOOT });
-    ws.close();
     return true;
   } catch (e) {
     return false;
+  } finally {
+    ws?.close();
   }
 }
 

@@ -134,3 +134,43 @@ test('a document-start hook waits for body and ignores non-renderer pages and fr
     assert.equal(blocked.greeting.textContent, '  接下来交给我吧  ');
   }
 });
+
+test('failed protocol commands do not mark a target injected; the next tick retries', async () => {
+  for (const failure of ['Page.enable', 'Runtime.evaluate']) {
+    const calls = [], logs = [];
+    let sockets = 0, closes = 0, retry;
+    class Socket {
+      constructor() { this.attempt = ++sockets; this.listeners = new Set(); queueMicrotask(() => this.onopen()); }
+      addEventListener(_, fn) { this.listeners.add(fn); }
+      removeEventListener(_, fn) { this.listeners.delete(fn); }
+      send(raw) {
+        const call = JSON.parse(raw);
+        calls.push(call.method);
+        const failed = this.attempt === 1 && call.method === failure;
+        const reply = failed
+          ? (failure === 'Page.enable' ? { error: { code: -1 } } : { result: { exceptionDetails: {} } })
+          : { result: {} };
+        queueMicrotask(() => {
+          for (const fn of this.listeners) fn({ data: JSON.stringify({ id: call.id, ...reply }) });
+        });
+      }
+      close() { closes++; }
+    }
+    await runInNewContext('(async () => {\n' + watcher + '\n})()', {
+      fetch: async () => ({ json: async () => [{ id: 'fixture', type: 'page',
+        url: 'file:///fixture/renderer/index.html', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/fixture' }] }),
+      WebSocket: Socket, AbortSignal, queueMicrotask,
+      setTimeout() {}, setInterval(fn) { retry = fn; },
+      console: { log(line) { logs.push(line); } },
+    });
+    assert.equal(logs.some(line => line.includes('injected into')), false);
+    assert.equal(closes, 1);
+    const count = calls.length;
+    await retry();
+    assert.deepEqual(calls.slice(count), ['Page.enable', 'Page.addScriptToEvaluateOnNewDocument', 'Runtime.evaluate']);
+    assert.equal(logs.filter(line => line.includes('injected into')).length, 1);
+    assert.equal(closes, 2);
+    await retry();
+    assert.equal(sockets, 2);
+  }
+});
