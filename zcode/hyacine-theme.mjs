@@ -160,13 +160,24 @@ async function injectInto(target) {
       const onMsg = (ev) => {
         const msg = JSON.parse(ev.data);
         if (msg.id === msgId) {
+          clearTimeout(timeout);
           ws.removeEventListener('message', onMsg);
           if (msg.error || msg.result?.exceptionDetails) reject(new Error(method + ' failed'));
           else resolve(msg.result);
         }
       };
+      const timeout = setTimeout(() => {
+        ws.removeEventListener('message', onMsg);
+        reject(new Error(method + ' timeout'));
+      }, 4000);
       ws.addEventListener('message', onMsg);
-      ws.send(JSON.stringify({ id: msgId, method, params }));
+      try {
+        ws.send(JSON.stringify({ id: msgId, method, params }));
+      } catch (e) {
+        clearTimeout(timeout);
+        ws.removeEventListener('message', onMsg);
+        reject(e);
+      }
     });
     await call('Page.enable', {});
     await call('Page.addScriptToEvaluateOnNewDocument', { source: BOOT });

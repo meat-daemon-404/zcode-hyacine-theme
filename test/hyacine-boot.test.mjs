@@ -30,7 +30,7 @@ async function captureBoot() {
     WebSocket: Socket,
     AbortSignal,
     queueMicrotask,
-    setTimeout() {},
+    setTimeout() {}, clearTimeout() {},
     setInterval() {},
     console: { log() {} },
   });
@@ -160,7 +160,7 @@ test('failed protocol commands do not mark a target injected; the next tick retr
       fetch: async () => ({ json: async () => [{ id: 'fixture', type: 'page',
         url: 'file:///fixture/renderer/index.html', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/fixture' }] }),
       WebSocket: Socket, AbortSignal, queueMicrotask,
-      setTimeout() {}, setInterval(fn) { retry = fn; },
+      setTimeout() {}, clearTimeout() {}, setInterval(fn) { retry = fn; },
       console: { log(line) { logs.push(line); } },
     });
     assert.equal(logs.some(line => line.includes('injected into')), false);
@@ -172,5 +172,55 @@ test('failed protocol commands do not mark a target injected; the next tick retr
     assert.equal(closes, 2);
     await retry();
     assert.equal(sockets, 2);
+  }
+});
+
+test('missing CDP replies time out, clean up, and let the watcher retry', async () => {
+  for (const failure of ['Page.enable', 'Runtime.evaluate']) {
+    const calls = [], logs = [], sockets = [], timers = new Map();
+    let timerId = 0, retry;
+    class Socket {
+      constructor() { sockets.push(this); this.listeners = new Set(); this.closed = false; queueMicrotask(() => this.onopen()); }
+      addEventListener(_, fn) { this.listeners.add(fn); }
+      removeEventListener(_, fn) { this.listeners.delete(fn); }
+      send(raw) {
+        const call = JSON.parse(raw);
+        calls.push(call.method);
+        if (sockets.length === 1 && call.method === failure) return;
+        queueMicrotask(() => {
+          for (const fn of this.listeners) fn({ data: JSON.stringify({ id: call.id, result: {} }) });
+        });
+      }
+      close() { this.closed = true; }
+    }
+    const started = runInNewContext('(async () => {\n' + watcher + '\n})()', {
+      fetch: async () => ({ json: async () => [{ id: 'fixture', type: 'page',
+        url: 'file:///fixture/renderer/index.html', webSocketDebuggerUrl: 'ws://127.0.0.1:9222/fixture' }] }),
+      WebSocket: Socket, AbortSignal, queueMicrotask,
+      setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
+      clearTimeout(id) { timers.delete(id); },
+      setInterval(fn) { retry = fn; },
+      console: { log(line) { logs.push(line); } },
+    });
+    // A full event-loop turn lets every successful reply settle; the only
+    // outstanding command is the intentionally missing reply.
+    await new Promise(setImmediate);
+    assert.equal(calls.at(-1), failure);
+    assert.equal(sockets[0].listeners.size, 1);
+    for (const [id, fn] of timers) { timers.delete(id); fn(); }
+    await new Promise(setImmediate);
+    assert.equal(typeof retry, 'function', 'initial tick must finish after a missing reply');
+    await started;
+    assert.equal(sockets[0].closed, true);
+    assert.equal(sockets[0].listeners.size, 0);
+    assert.equal(logs.some(line => line.includes('injected into')), false);
+    const count = calls.length;
+    await retry();
+    assert.deepEqual(calls.slice(count), ['Page.enable', 'Page.addScriptToEvaluateOnNewDocument', 'Runtime.evaluate']);
+    assert.equal(sockets[1].closed, true);
+    assert.equal(sockets[1].listeners.size, 0);
+    assert.equal(logs.filter(line => line.includes('injected into')).length, 1);
+    await retry();
+    assert.equal(sockets.length, 2);
   }
 });
